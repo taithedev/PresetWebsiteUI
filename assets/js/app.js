@@ -322,7 +322,7 @@
  function syncCommandSelection(scroll=false){
    const input=$("#command-input");
    input.removeAttribute("aria-activedescendant");
-   $("#command-results .command-item").forEach((row,i)=>{
+   $$("#command-results .command-item").forEach((row,i)=>{
     const selected=i===activeCommandIndex;
     row.classList.toggle("active",selected);
     row.setAttribute("aria-selected",String(selected));
