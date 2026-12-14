@@ -70,11 +70,17 @@
  function hashRoute(){
   const h=location.hash.replace(/^#\/?/,"");
   const [p,args]=h.split("?");
-  state.page=routeLabels[p]?p:"explore";
+  state.page=Object.hasOwn(routeLabels,p)?p:"explore";
   const qs=new URLSearchParams(args||"");
   if(state.page==="components"&&qs.has("category"))state.category=qs.get("category")||"All";
   else state.category="All";
   render();
+  const id=qs.get("item");
+  if(id){
+    const item=(window.PresetLibrary||[]).find(entry=>entry.id===id);
+    if(item)openInspector(item.id);
+    else toast("This component is unavailable. Explore the library to find another.");
+  }
  }
  function navTo(page){location.hash="#/"+page}
  function cardMarkup(item){
@@ -246,6 +252,7 @@
   const item=catalog.find(x=>x.id===id);
   if(!item)return;
   state.inspected=item;state.language="html";state.previewTheme="dark";
+  $("#inspector-share").style.display=(window.PresetLibrary||[]).some(entry=>entry.id===id)?"":"none";
   $("#inspector-title").textContent=item.title;
   $("#inspector-description").textContent=item.description;
   $("#inspector-symbol").textContent=item.symbol||"✳";
@@ -254,7 +261,7 @@
   $$("[data-preview-theme]").forEach(btn=>btn.classList.toggle("active",btn.dataset.previewTheme==="dark"));
   $("#inspector-frame").srcdoc=frameHtml(item,"dark");
   updateInspectorSave();updateCode();
-  $("#inspector").showModal();
+  if(!$("#inspector").open)$("#inspector").showModal();
  }
  function escapeFile(name){return String(name).replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").toLowerCase().slice(0,65)||"component"}
  function documentHTML(item){
@@ -309,12 +316,28 @@
  }
  function showCommands(query=""){
    const results=[];
-   Object.entries(routeLabels).forEach(([page,title])=>{if(!query||title.toLowerCase().includes(query))results.push({id:page,title,type:"PAGE",kind:"page"})});
+   const words=query.split(/\s+/).filter(Boolean);
+   const matches=(value)=>words.every(word=>value.toLowerCase().includes(word));
+   Object.entries(routeLabels).forEach(([page,title])=>{if(matches(title))results.push({id:page,title,type:"PAGE",kind:"page"})});
    catalog.forEach(item=>{
-    if(!query||[item.title,item.id,item.category,item.description].join(" ").toLowerCase().includes(query))results.push({id:item.id,title:item.title,type:item.category.toUpperCase(),kind:"item"});
+    if(matches([item.title,item.id,item.category,item.description,...(item.tags||[])].join(" ")))results.push({id:item.id,title:item.title,type:item.category.toUpperCase(),kind:"item"});
    });
    commands=results.slice(0,12);activeCommandIndex=0;
-   $("#command-results").innerHTML=commands.length?commands.map((entry,i)=>'<button type="button" class="command-item '+(i===0?"active":"")+'" data-command-index="'+i+'">'+icon(entry.kind==="page"?"grid":"box")+'<span><b>'+safe(entry.title)+'</b><small>'+safe(entry.type)+'</small></span>'+icon("arrow")+'</button>').join(""):'<div class="command-empty">No matching items.</div>';
+   $("#command-results").innerHTML=commands.length?commands.map((entry,i)=>'<button id="command-option-'+i+'" role="option" aria-selected="false" tabindex="-1" type="button" class="command-item" data-command-index="'+i+'">'+icon(entry.kind==="page"?"grid":"box")+'<span><b>'+safe(entry.title)+'</b><small>'+safe(entry.type)+'</small></span>'+icon("arrow")+'</button>').join(""):'<div class="command-empty" role="presentation">No matching items.</div>';
+   syncCommandSelection();
+ }
+ function syncCommandSelection(scroll=false){
+   const input=$("#command-input");
+   input.removeAttribute("aria-activedescendant");
+   $$("#command-results .command-item").forEach((row,i)=>{
+    const selected=i===activeCommandIndex;
+    row.classList.toggle("active",selected);
+    row.setAttribute("aria-selected",String(selected));
+    if(selected){
+     input.setAttribute("aria-activedescendant",row.id);
+     if(scroll)row.scrollIntoView({block:"nearest"});
+    }
+   });
  }
  function selectCommand(index){
    const item=commands[index];if(!item)return;
@@ -390,6 +413,20 @@
  $("#inspector-save").addEventListener("click",()=>state.inspected&&save(state.inspected.id));
  $("#inspector-download").addEventListener("click",()=>state.inspected&&exportItem(state.inspected));
  $("#inspector-json").addEventListener("click",()=>{if(state.inspected)download(escapeFile(state.inspected.id)+".json",JSON.stringify(state.inspected,null,2),"application/json")});
+ $("#inspector-share").addEventListener("click",async()=>{
+   const item=state.inspected;
+   if(!item||!(window.PresetLibrary||[]).some(entry=>entry.id===item.id))return;
+   const url=new URL(location.href);
+   url.hash="#/"+(item.kind==="pattern"?"patterns":"components")+"?"+new URLSearchParams({item:item.id});
+   if(!await copy(url.href))window.prompt("Copy link to this item",url.href);
+ });
+ $("#inspector").addEventListener("close",()=>{
+   const [route,query]=location.hash.split("?");
+   const params=new URLSearchParams(query||"");
+   if(params.get("item")!==state.inspected?.id)return;
+   params.delete("item");
+   history.replaceState(history.state,"",route+(params.size?"?"+params:""));
+ });
  $("#inspector-copy").addEventListener("click",()=>state.inspected&&copy(state.inspected.html));
  $("#tab-copy").addEventListener("click",async()=>copy(await currentCode()));
  $("#code-tabs").addEventListener("click",event=>{
@@ -408,7 +445,17 @@
  $("#close-nav").addEventListener("click",closeMobileNav);
  $("#mobile-overlay").addEventListener("click",closeMobileNav);
  $("#primary-nav").addEventListener("click",closeMobileNav);
+ const commandInput=$("#command-input"),commandDialog=$("#command-dialog"),commandResults=$("#command-results");
+ commandInput.setAttribute("role","combobox");
+ commandInput.setAttribute("aria-controls","command-results");
+ commandInput.setAttribute("aria-autocomplete","list");
+ commandInput.setAttribute("aria-expanded","false");
+ commandResults.setAttribute("role","listbox");
+ commandResults.setAttribute("aria-label","Search results");
+ commandDialog.addEventListener("close",()=>commandInput.setAttribute("aria-expanded","false"));
  $("#search-launch").addEventListener("click",()=>{
+   if(commandDialog.open){commandInput.focus();return;}
+   commandInput.setAttribute("aria-expanded","true");
    $("#command-dialog").showModal();$("#command-input").value="";showCommands();$("#command-input").focus();
  });
  $("#command-input").addEventListener("input",event=>showCommands(event.target.value.toLowerCase().trim()));
@@ -416,7 +463,7 @@
  $("#command-input").addEventListener("keydown",event=>{
    if(event.key==="ArrowDown"||event.key==="ArrowUp"){
      event.preventDefault();
-     if(commands.length){activeCommandIndex=(activeCommandIndex+(event.key==="ArrowDown"?1:-1)+commands.length)%commands.length;$$("#command-results .command-item").forEach((el,i)=>el.classList.toggle("active",i===activeCommandIndex))}
+     if(commands.length){activeCommandIndex=(activeCommandIndex+(event.key==="ArrowDown"?1:-1)+commands.length)%commands.length;syncCommandSelection(true)}
    }else if(event.key==="Enter"){event.preventDefault();selectCommand(activeCommandIndex)}
  });
  window.addEventListener("keydown",event=>{
