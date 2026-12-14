@@ -70,7 +70,7 @@
  function hashRoute(){
   const h=location.hash.replace(/^#\/?/,"");
   const [p,args]=h.split("?");
-  state.page=routeLabels[p]?p:"explore";
+  state.page=Object.hasOwn(routeLabels,p)?p:"explore";
   const qs=new URLSearchParams(args||"");
   if(state.page==="components"&&qs.has("category"))state.category=qs.get("category")||"All";
   else state.category="All";
@@ -252,7 +252,7 @@
   const item=catalog.find(x=>x.id===id);
   if(!item)return;
   state.inspected=item;state.language="html";state.previewTheme="dark";
-  $("#inspector-share").hidden=!(window.PresetLibrary||[]).some(entry=>entry.id===id);
+  $("#inspector-share").style.display=(window.PresetLibrary||[]).some(entry=>entry.id===id)?"":"none";
   $("#inspector-title").textContent=item.title;
   $("#inspector-description").textContent=item.description;
   $("#inspector-symbol").textContent=item.symbol||"✳";
