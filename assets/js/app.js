@@ -75,6 +75,12 @@
   if(state.page==="components"&&qs.has("category"))state.category=qs.get("category")||"All";
   else state.category="All";
   render();
+  const id=qs.get("item");
+  if(id){
+    const item=(window.PresetLibrary||[]).find(entry=>entry.id===id);
+    if(item)openInspector(item.id);
+    else toast("This component is unavailable. Explore the library to find another.");
+  }
  }
  function navTo(page){location.hash="#/"+page}
  function cardMarkup(item){
@@ -246,6 +252,7 @@
   const item=catalog.find(x=>x.id===id);
   if(!item)return;
   state.inspected=item;state.language="html";state.previewTheme="dark";
+  $("#inspector-share").hidden=!(window.PresetLibrary||[]).some(entry=>entry.id===id);
   $("#inspector-title").textContent=item.title;
   $("#inspector-description").textContent=item.description;
   $("#inspector-symbol").textContent=item.symbol||"✳";
@@ -254,7 +261,7 @@
   $$("[data-preview-theme]").forEach(btn=>btn.classList.toggle("active",btn.dataset.previewTheme==="dark"));
   $("#inspector-frame").srcdoc=frameHtml(item,"dark");
   updateInspectorSave();updateCode();
-  $("#inspector").showModal();
+  if(!$("#inspector").open)$("#inspector").showModal();
  }
  function escapeFile(name){return String(name).replace(/[^a-z0-9_-]+/gi,"-").replace(/^-+|-+$/g,"").toLowerCase().slice(0,65)||"component"}
  function documentHTML(item){
@@ -406,6 +413,20 @@
  $("#inspector-save").addEventListener("click",()=>state.inspected&&save(state.inspected.id));
  $("#inspector-download").addEventListener("click",()=>state.inspected&&exportItem(state.inspected));
  $("#inspector-json").addEventListener("click",()=>{if(state.inspected)download(escapeFile(state.inspected.id)+".json",JSON.stringify(state.inspected,null,2),"application/json")});
+ $("#inspector-share").addEventListener("click",async()=>{
+   const item=state.inspected;
+   if(!item||!(window.PresetLibrary||[]).some(entry=>entry.id===item.id))return;
+   const url=new URL(location.href);
+   url.hash="#/"+(item.kind==="pattern"?"patterns":"components")+"?"+new URLSearchParams({item:item.id});
+   if(!await copy(url.href))window.prompt("Copy link to this item",url.href);
+ });
+ $("#inspector").addEventListener("close",()=>{
+   const [route,query]=location.hash.split("?");
+   const params=new URLSearchParams(query||"");
+   if(params.get("item")!==state.inspected?.id)return;
+   params.delete("item");
+   history.replaceState(history.state,"",route+(params.size?"?"+params:""));
+ });
  $("#inspector-copy").addEventListener("click",()=>state.inspected&&copy(state.inspected.html));
  $("#tab-copy").addEventListener("click",async()=>copy(await currentCode()));
  $("#code-tabs").addEventListener("click",event=>{
