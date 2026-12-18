@@ -11,15 +11,19 @@
  const categories={Buttons:{dot:"#bba3ff",mark:"↗"},Forms:{dot:"#8bddf5",mark:"⌘"},Navigation:{dot:"#f0be85",mark:"⌁"},Feedback:{dot:"#8ce1b7",mark:"✦"},Surfaces:{dot:"#ed9dc0",mark:"◈"},Custom:{dot:"#d6c5a7",mark:"＋"}};
  const read=(key,otherwise)=>{try{return JSON.parse(localStorage.getItem(key))??otherwise;}catch{return otherwise;}};
  const persist=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{ /* optional browser storage */ }};
- const saved=new Set(read("preset-studio-saved",[]));
+ const savedData=read("preset-studio-saved",[]);
+ const saved=new Set(Array.isArray(savedData)?savedData.filter(id=>typeof id==="string"&&id.length>0):[]);
  let custom=read("preset-studio-custom",[]);
  if(!Array.isArray(custom))custom=[];
  custom=custom.filter(item=>item&&typeof item.id==="string"&&typeof item.title==="string"&&typeof item.html==="string").slice(0,50);
  const catalog=[...(window.PresetLibrary||[]),...custom];
- const state={page:"explore",category:"All",filter:"",inspected:null,language:"html",previewTheme:"dark",uiTheme:read("preset-studio-theme","dark"),accent:read("preset-studio-accent","violet"),bloom:Number(read("preset-studio-bloom",66)),radius:Number(read("preset-studio-radius",20))};
- if(!palettes[state.accent])state.accent="violet";
- if(!Number.isFinite(state.bloom))state.bloom=66;
- if(!Number.isFinite(state.radius))state.radius=20;
+ const savedTheme=read("preset-studio-theme","dark");
+ const savedAccent=read("preset-studio-accent","violet");
+ const bounded=(key,fallback,min,max)=>{
+  const value=read(key,fallback);
+  return typeof value==="number"&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
+ };
+ const state={page:"explore",category:"All",filter:"",inspected:null,language:"html",previewTheme:"dark",uiTheme:savedTheme==="light"?"light":"dark",accent:typeof savedAccent==="string"&&Object.hasOwn(palettes,savedAccent)?savedAccent:"violet",bloom:bounded("preset-studio-bloom",66,0,100),radius:bounded("preset-studio-radius",20,4,36)};
  const kitCache={css:null,js:null};
  let toastTimer,activeCommandIndex=0,commands=[],vaultInitialized=false;
  const routeLabels={explore:"Discover",components:"Components",patterns:"Patterns",saved:"Saved items",playground:"Playground",builder:"Component builder",files:"File workspace"};
